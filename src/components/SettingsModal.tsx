@@ -15,12 +15,14 @@ export function SettingsModal({ open, onClose, store, onSave }: SettingsModalPro
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [soundAlerts, setSoundAlerts] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !store) return;
     setName(store.name);
     setCurrency(store.currency);
     setSoundAlerts(store.soundAlerts);
+    setError(null);
   }, [open, store]);
 
   if (!open || !store) return null;
@@ -28,11 +30,17 @@ export function SettingsModal({ open, onClose, store, onSave }: SettingsModalPro
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = name.trim();
-    if (!cleanName) return;
+    if (!cleanName) {
+      setError('Store name cannot be empty.');
+      return;
+    }
     setSaving(true);
+    setError(null);
     try {
       await onSave({ name: cleanName, currency, soundAlerts });
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save settings.');
     } finally {
       setSaving(false);
     }
@@ -61,6 +69,11 @@ export function SettingsModal({ open, onClose, store, onSave }: SettingsModalPro
         </div>
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
+          {error && (
+            <div role="alert" className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5">
+              {error}
+            </div>
+          )}
           <div>
             <label htmlFor="store-name" className="block text-xs font-medium text-[#374151] mb-1.5">
               Store name

@@ -28,12 +28,26 @@ import {
 } from './validation';
 
 function clampQty(n: number): number {
-  return Math.max(LIMITS.qtyMin, Math.min(LIMITS.qtyMax, Math.round(n * 100) / 100));
+  const safe = Number.isFinite(n) ? n : 0;
+  return Math.max(LIMITS.qtyMin, Math.min(LIMITS.qtyMax, Math.round(safe * 100) / 100));
+}
+
+function clampSignedDelta(n: number): number {
+  const safe = Number.isFinite(n) ? n : 0;
+  return Math.max(-LIMITS.qtyMax, Math.min(LIMITS.qtyMax, Math.round(safe * 100) / 100));
 }
 
 function clampPrice(n: number): number {
-  return Math.max(LIMITS.priceMin, Math.min(LIMITS.priceMax, Math.round(n * 100) / 100));
+  const safe = Number.isFinite(n) ? n : 0;
+  return Math.max(LIMITS.priceMin, Math.min(LIMITS.priceMax, Math.round(safe * 100) / 100));
 }
+
+function normalizeInternalCode(raw: string): string {
+  const clean = sanitizeBarcode(raw);
+  return clean.length >= LIMITS.barcodeMin ? clean : 'SKU-INTERNAL';
+}
+
+const VALID_ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 
 function buildAlertPayload(
   storeId: string,
@@ -54,7 +68,7 @@ function buildAlertPayload(
   const base = {
     productId,
     productName: productName.slice(0, LIMITS.productNameMax),
-    barcode: sanitizeBarcode(barcode),
+    barcode: normalizeInternalCode(barcode),
     category,
     severity,
     reason,
@@ -137,12 +151,24 @@ export async function updateStoreSettings(
 ): Promise<void> {
   const storeRef = doc(db, 'stores', storeId);
   const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  let hasField = false;
   if (typeof updates.name === 'string') {
     const trimmed = updates.name.trim().slice(0, LIMITS.storeNameMax);
-    if (trimmed.length >= LIMITS.storeNameMin) payload.name = trimmed;
+    if (trimmed.length < LIMITS.storeNameMin) {
+      throw new Error('Store name cannot be empty.');
+    }
+    payload.name = trimmed;
+    hasField = true;
   }
-  if (updates.currency) payload.currency = updates.currency;
-  if (typeof updates.soundAlerts === 'boolean') payload.soundAlerts = updates.soundAlerts;
+  if (updates.currency) {
+    payload.currency = updates.currency;
+    hasField = true;
+  }
+  if (typeof updates.soundAlerts === 'boolean') {
+    payload.soundAlerts = updates.soundAlerts;
+    hasField = true;
+  }
+  if (!hasField) return;
 
   try {
     await updateDoc(storeRef, payload);
@@ -162,7 +188,7 @@ export async function createProduct(
     throw new Error(validationError);
   }
 
-  const barcode = sanitizeBarcode(input.barcode);
+  const barcode = normalizeInternalCode(input.barcode);
   const productRef = doc(collection(db, 'stores', storeId, 'products'));
   const movementRef = doc(collection(db, 'stores', storeId, 'movements'));
   const quantity = clampQty(input.quantity);
@@ -243,7 +269,7 @@ export async function updateProductDetails(
     throw new Error(validationError);
   }
 
-  const barcode = sanitizeBarcode(input.barcode);
+  const barcode = normalizeInternalCode(input.barcode);
   const newQty = clampQty(input.quantity);
   const minThreshold = clampQty(input.minThreshold);
   const targetPar = clampQty(Math.max(input.targetPar, minThreshold));
@@ -275,7 +301,7 @@ export async function updateProductDetails(
       productName: cleanName,
       barcode,
       type: 'adjustment' as MovementType,
-      delta: clampQty(newQty - product.quantity),
+      delta: clampSignedDelta(newQty - product.quantity),
       previousQty: product.quantity,
       newQty,
       note: 'Updated from product editor',
@@ -315,9 +341,12 @@ export async function adjustProductStock(
   actorUid: string,
   actorName: string,
 ): Promise<{ previousQty: number; newQty: number; alertState: 'none' | 'low_stock' | 'out_of_stock' | 'resolved' }> {
+  if (!Number.isFinite(delta)) {
+    throw new Error('Adjustment quantity must be a valid number.');
+  }
   const previousQty = product.quantity;
   const newQty = clampQty(Math.max(0, previousQty + delta));
-  const actualDelta = Math.round((newQty - previousQty) * 100) / 100;
+  const actualDelta = clampSignedDelta(newQty - previousQty);
 
   if (actualDelta === 0 && delta !== 0 && previousQty === 0) {
     return { previousQty, newQty, alertState: 'out_of_stock' };
@@ -338,7 +367,7 @@ export async function adjustProductStock(
   batch.set(movementRef, {
     productId: product.id,
     productName: product.name.slice(0, LIMITS.productNameMax),
-    barcode: sanitizeBarcode(product.barcode),
+    barcode: normalizeInternalCode(product.barcode),
     type,
     delta: actualDelta,
     previousQty,
@@ -379,13 +408,12 @@ export async function adjustProductStock(
 export async function deleteProductWithAlert(
   storeId: string,
   productId: string,
-  hasAlert: boolean,
+  _hasAlert: boolean,
 ): Promise<void> {
   const batch = writeBatch(db);
   batch.delete(doc(db, 'stores', storeId, 'products', productId));
-  if (hasAlert) {
-    batch.delete(doc(db, 'stores', storeId, 'alerts', productId));
-  }
+  // Deleting a non-existent alert doc is a safe no-op and prevents orphan alerts
+  batch.delete(doc(db, 'stores', storeId, 'alerts', productId));
   try {
     await batch.commit();
   } catch (error) {
@@ -478,8 +506,25 @@ export async function completeBill(
   }
 
   const round2 = (n: number) => Math.round(n * 100) / 100;
+  const seenIds = new Set<string>();
   const cleanItems = input.items.map((item) => {
+    if (!VALID_ID_REGEX.test(item.productId)) {
+      throw new Error(`Invalid product reference for ${item.productName}.`);
+    }
+    if (seenIds.has(item.productId)) {
+      throw new Error(`Duplicate line item detected for ${item.productName}.`);
+    }
+    seenIds.add(item.productId);
+    if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+      throw new Error(`Quantity for ${item.productName} must be greater than 0.`);
+    }
+    if (!Number.isFinite(item.unitPrice) || item.unitPrice < 0) {
+      throw new Error(`Unit price for ${item.productName} must be a valid non-negative number.`);
+    }
     const qty = clampQty(item.quantity);
+    if (qty <= 0) {
+      throw new Error(`Quantity for ${item.productName} must be greater than 0.`);
+    }
     const price = clampPrice(item.unitPrice);
     return {
       productId: item.productId,
@@ -492,17 +537,26 @@ export async function completeBill(
   });
 
   const subtotal = round2(cleanItems.reduce((sum, item) => sum + item.lineTotal, 0));
-  const discountValue = Math.max(0, Number.isFinite(input.discountValue) ? input.discountValue : 0);
+  const rawDiscountValue = Math.max(0, Number.isFinite(input.discountValue) ? input.discountValue : 0);
+  const discountValue =
+    input.discountType === 'percent' ? Math.min(100, rawDiscountValue) : Math.min(10_000_000, rawDiscountValue);
   const discountAmount = round2(
     input.discountType === 'percent'
-      ? Math.min(subtotal, (subtotal * Math.min(100, discountValue)) / 100)
+      ? Math.min(subtotal, (subtotal * discountValue) / 100)
       : Math.min(subtotal, discountValue),
   );
   const taxableBase = Math.max(0, subtotal - discountAmount);
   const taxRate = Math.max(0, Math.min(100, Number.isFinite(input.taxRate) ? input.taxRate : 0));
   const taxAmount = round2((taxableBase * taxRate) / 100);
   const total = round2(taxableBase + taxAmount);
-  const amountPaid = input.paymentMethod === 'cash' ? Math.max(total, round2(input.amountPaid || total)) : total;
+  if (subtotal > 10_000_000 || total > 10_000_000) {
+    throw new Error('Bill total exceeds the maximum supported invoice limit (10,000,000).');
+  }
+  const safePaidInput = Number.isFinite(input.amountPaid) ? input.amountPaid : total;
+  const amountPaid =
+    input.paymentMethod === 'cash'
+      ? Math.min(10_000_000, Math.max(total, round2(safePaidInput)))
+      : total;
   const changeDue = input.paymentMethod === 'cash' ? round2(Math.max(0, amountPaid - total)) : 0;
 
   const invoiceNumber = generateInvoiceNumber();
@@ -557,7 +611,7 @@ export async function completeBill(
     batch.set(movementRef, {
       productId: product.id,
       productName: product.name.slice(0, LIMITS.productNameMax),
-      barcode: sanitizeBarcode(product.barcode) || 'SKU-INTERNAL',
+      barcode: normalizeInternalCode(product.barcode),
       type: 'sale' as MovementType,
       delta: -item.quantity,
       previousQty,

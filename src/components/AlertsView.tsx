@@ -24,6 +24,7 @@ export function AlertsView({
 }: AlertsViewProps) {
   const [tab, setTab] = useState<AlertTab>('active');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const productById = new Map(products.map((p) => [p.id, p]));
   const openAlerts = alerts
@@ -31,7 +32,7 @@ export function AlertsView({
     .sort((a, b) => (a.severity === b.severity ? a.currentQty - b.currentQty : a.severity === 'critical' ? -1 : 1));
   const resolvedAlerts = alerts
     .filter((a) => a.status === 'resolved')
-    .sort((a, b) => (b.resolvedAt?.toMillis() ?? 0) - (a.resolvedAt?.toMillis() ?? 0));
+    .sort((a, b) => (b.resolvedAt?.toMillis() ?? Date.now()) - (a.resolvedAt?.toMillis() ?? Date.now()));
   const expiringProducts = products
     .filter((p) => {
       const days = getDaysUntilExpiry(p.expiryDate);
@@ -46,8 +47,11 @@ export function AlertsView({
   const handleRestock = async (product: Product) => {
     const qty = Math.max(1, product.targetPar - product.quantity);
     setBusyId(product.id);
+    setError(null);
     try {
       await onAdjustStock(product, qty, 'restock', `Resolved alert — restocked to par (${product.targetPar})`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to restock item.');
     } finally {
       setBusyId(null);
     }
@@ -55,6 +59,11 @@ export function AlertsView({
 
   return (
     <div className="space-y-4">
+      {error && (
+        <div role="alert" className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5">
+          {error}
+        </div>
+      )}
       <div className="bg-white border border-[#E5E7EB] rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="inline-flex items-center gap-1 p-1 bg-[#F1F3F5] rounded-md">
           <button

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Pencil, Trash2, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import type { CurrencyCode, MovementType, Product } from '../lib/types';
-import { formatCurrency, getDaysUntilExpiry, getStockHealth } from '../lib/validation';
+import { formatCurrency, getDaysUntilExpiry, getStockHealth, LIMITS } from '../lib/validation';
 
 interface ProductDetailDrawerProps {
   product: Product | null;
@@ -24,6 +24,14 @@ export function ProductDetailDrawer({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setQtyInput(1);
+    setNote('');
+    setConfirmDelete(false);
+    setError(null);
+  }, [product?.id]);
 
   if (!product) return null;
 
@@ -34,9 +42,12 @@ export function ProductDetailDrawer({
 
   const handleAdjust = async (delta: number, type: MovementType, defaultNote: string) => {
     setBusy(true);
+    setError(null);
     try {
       await onAdjustStock(product, delta, type, note.trim() || defaultNote);
       setNote('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update stock.');
     } finally {
       setBusy(false);
     }
@@ -44,10 +55,13 @@ export function ProductDetailDrawer({
 
   const handleDelete = async () => {
     setBusy(true);
+    setError(null);
     try {
       await onDelete(product);
       setConfirmDelete(false);
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete product.');
     } finally {
       setBusy(false);
     }
@@ -75,6 +89,11 @@ export function ProductDetailDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {error && (
+            <div role="alert" className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5">
+              {error}
+            </div>
+          )}
           {/* Stock meter */}
           <div className="space-y-2.5">
             <div className="flex items-baseline justify-between">
@@ -136,10 +155,14 @@ export function ProductDetailDrawer({
             <div className="flex items-center gap-2">
               <input
                 type="number"
-                min={1}
-                max={10000}
+                min={0.01}
+                max={LIMITS.qtyMax}
+                step="any"
                 value={qtyInput}
-                onChange={(e) => setQtyInput(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setQtyInput(Number.isFinite(val) ? Math.max(0.01, Math.min(LIMITS.qtyMax, val)) : 1);
+                }}
                 aria-label="Adjustment quantity"
                 className="w-24 px-3 py-2 text-sm font-mono tabular-nums border border-[#D1D5DB] rounded-md"
               />

@@ -36,6 +36,7 @@ export function InventoryView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('qty_asc');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -65,6 +66,7 @@ export function InventoryView({
 
   const handleQuickAdjust = async (product: Product, delta: number) => {
     setBusyId(product.id);
+    setError(null);
     try {
       await onAdjustStock(
         product,
@@ -72,6 +74,8 @@ export function InventoryView({
         delta > 0 ? 'restock' : 'sale',
         delta > 0 ? 'Quick +1 from inventory table' : 'Quick -1 from inventory table',
       );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to adjust stock.');
     } finally {
       setBusyId(null);
     }
@@ -79,6 +83,11 @@ export function InventoryView({
 
   return (
     <div className="space-y-4">
+      {error && (
+        <div role="alert" className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5">
+          {error}
+        </div>
+      )}
       {/* Toolbar */}
       <div className="bg-white border border-[#E5E7EB] rounded-lg p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">

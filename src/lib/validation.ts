@@ -182,16 +182,30 @@ export function getDaysUntilExpiry(expiryDate: string): number | null {
   return Math.round((targetUtc - todayUtc) / 86_400_000);
 }
 
+export function getLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getLocalMonthKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
 export function formatCurrency(amount: number, currency: CurrencyCode): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
   try {
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency,
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    }).format(amount);
+    }).format(safe);
   } catch {
-    return `${currency} ${amount.toFixed(2)}`;
+    return `${currency} ${safe.toFixed(2)}`;
   }
 }
 

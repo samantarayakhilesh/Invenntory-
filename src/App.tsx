@@ -76,6 +76,7 @@ function ShelfmarkWorkspace() {
   const [bills, setBills] = useState<Bill[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
+  const [fatalError, setFatalError] = useState<Error | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -164,7 +165,11 @@ function ShelfmarkWorkspace() {
         setDataLoading(false);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, productsPath);
+        try {
+          handleFirestoreError(error, OperationType.LIST, productsPath);
+        } catch (wrapped) {
+          setFatalError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
       },
     );
 
@@ -209,7 +214,11 @@ function ShelfmarkWorkspace() {
         alertsInitializedRef.current = true;
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, alertsPath);
+        try {
+          handleFirestoreError(error, OperationType.LIST, alertsPath);
+        } catch (wrapped) {
+          setFatalError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
       },
     );
 
@@ -230,7 +239,11 @@ function ShelfmarkWorkspace() {
         setMovements(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, movementsPath);
+        try {
+          handleFirestoreError(error, OperationType.LIST, movementsPath);
+        } catch (wrapped) {
+          setFatalError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
       },
     );
 
@@ -251,7 +264,11 @@ function ShelfmarkWorkspace() {
         setBills(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, billsPath);
+        try {
+          handleFirestoreError(error, OperationType.LIST, billsPath);
+        } catch (wrapped) {
+          setFatalError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
       },
     );
 
@@ -287,7 +304,16 @@ function ShelfmarkWorkspace() {
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    try {
+      await signOut(auth);
+      setFatalError(null);
+    } catch (err) {
+      pushToast({
+        tone: 'critical',
+        title: 'Sign out failed',
+        detail: err instanceof Error ? err.message : 'Unable to sign out right now.',
+      });
+    }
   };
 
   const handleSaveProduct = async (input: ProductFormInput) => {
@@ -386,6 +412,12 @@ function ShelfmarkWorkspace() {
         title: 'Sample grocery stock loaded',
         detail: '10 items added with prices and active stock alerts.',
       });
+    } catch (err) {
+      pushToast({
+        tone: 'critical',
+        title: 'Could not load sample stock',
+        detail: err instanceof Error ? err.message : 'Unable to load sample grocery items.',
+      });
     } finally {
       setSeeding(false);
     }
@@ -403,6 +435,10 @@ function ShelfmarkWorkspace() {
       detail: 'Store preferences updated.',
     });
   };
+
+  if (fatalError) {
+    throw fatalError;
+  }
 
   if (!authReady) {
     return (

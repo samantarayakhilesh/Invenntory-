@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -9,7 +10,7 @@ import {
 } from 'recharts';
 import { PackagePlus, Database, ArrowRight } from 'lucide-react';
 import type { AppView, Bill, CurrencyCode, MovementType, Product, StockAlert } from '../lib/types';
-import { formatCurrency, getDaysUntilExpiry } from '../lib/validation';
+import { formatCurrency, getDaysUntilExpiry, getLocalDateKey, getLocalMonthKey } from '../lib/validation';
 
 interface OverviewViewProps {
   products: Product[];
@@ -40,6 +41,35 @@ export function OverviewView({
   onInspectProduct,
   onAdjustStock,
 }: OverviewViewProps) {
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [restockingId, setRestockingId] = useState<string | null>(null);
+
+  const handleQuickRestock = async (product: Product, restockQty: number) => {
+    setActionError(null);
+    setRestockingId(product.id);
+    try {
+      await onAdjustStock(
+        product,
+        restockQty,
+        'restock',
+        `Quick restock to par (${product.targetPar})`,
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to restock item.');
+    } finally {
+      setRestockingId(null);
+    }
+  };
+
+  const handleSeed = async () => {
+    setActionError(null);
+    try {
+      await onSeedSample();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to load sample grocery stock.');
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -66,6 +96,11 @@ export function OverviewView({
           Register your first grocery SKU with its price and reorder threshold, or load 10
           sample grocery items to test customer billing and live stock alerts right away.
         </p>
+        {actionError && (
+          <div role="alert" className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5 max-w-md mx-auto mb-5">
+            {actionError}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
@@ -79,7 +114,7 @@ export function OverviewView({
             <button
               type="button"
               disabled={seeding}
-              onClick={() => void onSeedSample()}
+              onClick={() => void handleSeed()}
               className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#111827] border border-[#D1D5DB] hover:bg-[#F9FAFB] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap"
             >
               <Database className="w-4 h-4" />
@@ -100,23 +135,13 @@ export function OverviewView({
   const stockValueAtCost = products.reduce((sum, p) => sum + p.quantity * p.unitCost, 0);
 
   const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const monthStr = todayStr.slice(0, 7);
+  const todayStr = getLocalDateKey(now);
+  const monthStr = getLocalMonthKey(now);
   const todayIncome = bills
-    .filter((b) => {
-      const dt = b.createdAt?.toDate();
-      if (!dt) return false;
-      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-      return key === todayStr;
-    })
+    .filter((b) => getLocalDateKey(b.createdAt?.toDate() ?? now) === todayStr)
     .reduce((sum, b) => sum + b.total, 0);
   const monthIncome = bills
-    .filter((b) => {
-      const dt = b.createdAt?.toDate();
-      if (!dt) return false;
-      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-      return key === monthStr;
-    })
+    .filter((b) => getLocalMonthKey(b.createdAt?.toDate() ?? now) === monthStr)
     .reduce((sum, b) => sum + b.total, 0);
 
   // Aggregate units vs reorder threshold by department
@@ -136,6 +161,11 @@ export function OverviewView({
 
   return (
     <div className="space-y-6">
+      {actionError && (
+        <div role="alert" className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5">
+          {actionError}
+        </div>
+      )}
       {/* Flat 4-column KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-[#E5E7EB] rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-[#E5E7EB]">
         <button
@@ -241,17 +271,11 @@ export function OverviewView({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        void onAdjustStock(
-                          p,
-                          restockQty,
-                          'restock',
-                          `Quick restock to par (${p.targetPar})`,
-                        )
-                      }
-                      className="px-3 py-1.5 text-xs font-semibold text-[#14532D] border border-[#BBF7D0] bg-[#ECFDF3] hover:bg-[#DCFCE7] rounded-md transition-colors whitespace-nowrap shrink-0"
+                      disabled={restockingId === p.id}
+                      onClick={() => void handleQuickRestock(p, restockQty)}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#14532D] border border-[#BBF7D0] bg-[#ECFDF3] hover:bg-[#DCFCE7] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
                     >
-                      Restock +{restockQty}
+                      {restockingId === p.id ? 'Updating...' : `Restock +${restockQty}`}
                     </button>
                   </li>
                 );

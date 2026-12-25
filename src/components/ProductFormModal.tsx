@@ -83,7 +83,9 @@ export function ProductFormModal({
   if (!open) return null;
 
   const marginPct =
-    form.unitPrice > 0 ? Math.round(((form.unitPrice - form.unitCost) / form.unitPrice) * 100) : null;
+    Number.isFinite(form.unitPrice) && form.unitPrice > 0 && Number.isFinite(form.unitCost)
+      ? Math.round(((form.unitPrice - form.unitCost) / form.unitPrice) * 100)
+      : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

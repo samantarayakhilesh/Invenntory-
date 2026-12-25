@@ -10,7 +10,7 @@ import {
 } from 'recharts';
 import { ChevronLeft, ChevronRight, Download, ChevronDown, ChevronUp } from 'lucide-react';
 import type { Bill, CurrencyCode, PaymentMethod, Product } from '../lib/types';
-import { formatCurrency, PAYMENT_LABELS } from '../lib/validation';
+import { formatCurrency, getLocalDateKey, getLocalMonthKey, PAYMENT_LABELS } from '../lib/validation';
 
 interface IncomeViewProps {
   bills: Bill[];
@@ -51,19 +51,6 @@ interface MonthSummary {
   estProfit: number;
   dailyAverage: number;
   isCurrentMonth: boolean;
-}
-
-function getLocalDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function getLocalMonthKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}`;
 }
 
 function parseMonthKey(monthKey: string): { year: number; monthIndex: number } {
@@ -119,9 +106,10 @@ export function IncomeView({
   loading,
   onViewReceipt,
 }: IncomeViewProps) {
-  const today = new Date();
-  const todayKey = getLocalDateKey(today);
-  const currentMonthKey = getLocalMonthKey(today);
+  const todayNow = new Date();
+  const todayKey = getLocalDateKey(todayNow);
+  const currentMonthKey = getLocalMonthKey(todayNow);
+  const todayDayOfMonth = todayNow.getDate();
 
   const [tab, setTab] = useState<IncomeTab>('daily');
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
@@ -170,8 +158,7 @@ export function IncomeView({
     }
 
     for (const bill of bills) {
-      const dt = bill.createdAt?.toDate();
-      if (!dt) continue;
+      const dt = bill.createdAt?.toDate() ?? new Date();
       if (getLocalMonthKey(dt) !== selectedMonth) continue;
       const dateKey = getLocalDateKey(dt);
       const entry = map.get(dateKey);
@@ -220,7 +207,7 @@ export function IncomeView({
     const todaySummary = map.get(todayKey) ?? null;
     const elapsedDays =
       selectedMonth === currentMonthKey
-        ? Math.max(1, today.getDate())
+        ? Math.max(1, todayDayOfMonth)
         : totalDays;
 
     return {
@@ -240,7 +227,7 @@ export function IncomeView({
         year: 'numeric',
       }),
     };
-  }, [bills, calcBillProfit, currentMonthKey, selectedMonth, today, todayKey]);
+  }, [bills, calcBillProfit, currentMonthKey, selectedMonth, todayDayOfMonth, todayKey]);
 
   // Aggregate end-of-month summaries across all recorded months (always includes current month)
   const monthlySummaries = useMemo((): MonthSummary[] => {
@@ -248,8 +235,7 @@ export function IncomeView({
     const grouped = new Map<string, Bill[]>();
 
     for (const bill of bills) {
-      const dt = bill.createdAt?.toDate();
-      if (!dt) continue;
+      const dt = bill.createdAt?.toDate() ?? new Date();
       const mk = getLocalMonthKey(dt);
       keys.add(mk);
       const list = grouped.get(mk) ?? [];
@@ -270,7 +256,7 @@ export function IncomeView({
         const netIncome = round2(list.reduce((s, b) => s + b.total, 0));
         const estProfit = round2(list.reduce((s, b) => s + calcBillProfit(b), 0));
         const isCurrentMonth = monthKey === currentMonthKey;
-        const divisor = isCurrentMonth ? Math.max(1, today.getDate()) : daysInMonth;
+        const divisor = isCurrentMonth ? Math.max(1, todayDayOfMonth) : daysInMonth;
 
         return {
           monthKey,
@@ -291,7 +277,7 @@ export function IncomeView({
           isCurrentMonth,
         };
       });
-  }, [bills, calcBillProfit, currentMonthKey, selectedMonth, today]);
+  }, [bills, calcBillProfit, currentMonthKey, selectedMonth, todayDayOfMonth]);
 
   const visibleDays = useMemo(() => {
     if (showAllDays) return [...dailyData.days].reverse();
@@ -565,7 +551,10 @@ export function IncomeView({
                     width={52}
                   />
                   <Tooltip
-                    formatter={(value) => [formatCurrency(Number(value), currency), 'Income']}
+                    formatter={(value) => {
+                      const numeric = Number(value);
+                      return [formatCurrency(Number.isFinite(numeric) ? numeric : 0, currency), 'Income'];
+                    }}
                     labelFormatter={(_, payload) => {
                       const item = payload?.[0]?.payload as { fullLabel?: string; bills?: number } | undefined;
                       if (!item) return '';
@@ -773,7 +762,10 @@ export function IncomeView({
                     width={56}
                   />
                   <Tooltip
-                    formatter={(value) => [formatCurrency(Number(value), currency), 'Month Total']}
+                    formatter={(value) => {
+                      const numeric = Number(value);
+                      return [formatCurrency(Number.isFinite(numeric) ? numeric : 0, currency), 'Month Total'];
+                    }}
                     contentStyle={{
                       borderRadius: 6,
                       border: '1px solid #E5E7EB',

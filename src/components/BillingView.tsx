@@ -9,7 +9,7 @@ import type {
   PaymentMethod,
   Product,
 } from '../lib/types';
-import { formatCurrency, formatRelativeTime, LIMITS, PAYMENT_LABELS } from '../lib/validation';
+import { formatCurrency, formatRelativeTime, getLocalDateKey, LIMITS, PAYMENT_LABELS } from '../lib/validation';
 
 interface BillingViewProps {
   products: Product[];
@@ -44,6 +44,7 @@ export function BillingView({
   const [customerPhone, setCustomerPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [items, setItems] = useState<BillLineItem[]>([]);
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [discountType, setDiscountType] = useState<DiscountType>('percent');
   const [discountValue, setDiscountValue] = useState<number>(0);
   const [taxRate, setTaxRate] = useState<number>(0);
@@ -97,7 +98,11 @@ export function BillingView({
   const taxAmount = round2((taxableBase * clampedTaxRate) / 100);
   const total = round2(taxableBase + taxAmount);
 
-  const parsedPaid = amountPaidInput.trim() === '' ? total : Math.max(0, Number(amountPaidInput) || 0);
+  const rawPaidNum = Number(amountPaidInput);
+  const parsedPaid =
+    amountPaidInput.trim() === ''
+      ? total
+      : Math.min(10_000_000, Math.max(0, Number.isFinite(rawPaidNum) ? rawPaidNum : 0));
   const changeDue = paymentMethod === 'cash' ? round2(Math.max(0, parsedPaid - total)) : 0;
 
   const addProductToBill = (product: Product) => {
@@ -142,11 +147,17 @@ export function BillingView({
 
   const updateLineQty = (productId: string, nextQtyRaw: number) => {
     setError(null);
+    if (!Number.isFinite(nextQtyRaw)) return;
     const product = productById.get(productId);
     const maxAvail = product?.quantity ?? LIMITS.qtyMax;
     const nextQty = Math.max(0, round2(nextQtyRaw));
     if (nextQty <= 0) {
       setItems((prev) => prev.filter((i) => i.productId !== productId));
+      setQtyDrafts((prev) => {
+        const next = { ...prev };
+        delete next[productId];
+        return next;
+      });
       return;
     }
     if (nextQty > maxAvail) {
@@ -160,6 +171,57 @@ export function BillingView({
           : i,
       ),
     );
+    setQtyDrafts((prev) => {
+      if (!(productId in prev)) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
+  };
+
+  const handleQtyDraftChange = (productId: string, raw: string) => {
+    setError(null);
+    setQtyDrafts((prev) => ({ ...prev, [productId]: raw }));
+    if (raw.trim() === '') return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const product = productById.get(productId);
+    const maxAvail = product?.quantity ?? LIMITS.qtyMax;
+    const clamped = round2(parsed);
+    if (clamped > maxAvail) {
+      setError(`Only ${maxAvail} ${product?.unit ?? 'units'} available for ${product?.name ?? 'this item'}.`);
+      return;
+    }
+    setItems((prev) =>
+      prev.map((i) =>
+        i.productId === productId
+          ? { ...i, quantity: clamped, lineTotal: round2(clamped * i.unitPrice) }
+          : i,
+      ),
+    );
+  };
+
+  const commitQtyDraft = (productId: string) => {
+    const raw = qtyDrafts[productId];
+    if (raw === undefined) return;
+    const parsed = Number(raw);
+    const product = productById.get(productId);
+    const maxAvail = product?.quantity ?? LIMITS.qtyMax;
+    if (raw.trim() !== '' && Number.isFinite(parsed) && parsed > 0) {
+      const clamped = Math.min(maxAvail, round2(parsed));
+      setItems((prev) =>
+        prev.map((i) =>
+          i.productId === productId
+            ? { ...i, quantity: clamped, lineTotal: round2(clamped * i.unitPrice) }
+            : i,
+        ),
+      );
+    }
+    setQtyDrafts((prev) => {
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
   };
 
   const updateLinePrice = (productId: string, nextPriceRaw: number) => {
@@ -175,6 +237,12 @@ export function BillingView({
 
   const removeLine = (productId: string) => {
     setItems((prev) => prev.filter((i) => i.productId !== productId));
+    setQtyDrafts((prev) => {
+      if (!(productId in prev)) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
   };
 
   const resetForm = () => {
@@ -182,6 +250,7 @@ export function BillingView({
     setCustomerPhone('');
     setPaymentMethod('cash');
     setItems([]);
+    setQtyDrafts({});
     setDiscountType('percent');
     setDiscountValue(0);
     setTaxRate(0);
@@ -239,9 +308,10 @@ export function BillingView({
   };
 
   const todaySalesTotal = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = getLocalDateKey(now);
     return bills
-      .filter((b) => (b.createdAt?.toDate() ?? new Date()).toISOString().slice(0, 10) === today)
+      .filter((b) => getLocalDateKey(b.createdAt?.toDate() ?? now) === today)
       .reduce((sum, b) => sum + b.total, 0);
   }, [bills]);
 
@@ -407,7 +477,10 @@ export function BillingView({
                 {items.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setItems([])}
+                    onClick={() => {
+                      setItems([]);
+                      setQtyDrafts({});
+                    }}
                     className="text-xs font-medium text-[#6B7280] hover:text-[#B91C1C]"
                   >
                     Remove all
@@ -469,13 +542,14 @@ export function BillingView({
                                 </button>
                                 <input
                                   type="number"
-                                  min={1}
+                                  min={0.01}
                                   max={prod?.quantity ?? LIMITS.qtyMax}
                                   step="any"
                                   aria-label={`Quantity for ${item.productName}`}
-                                  value={item.quantity}
-                                  onChange={(e) => updateLineQty(item.productId, Number(e.target.value))}
-                                  className="w-12 py-1 text-center text-xs font-mono tabular-nums border-x border-[#D1D5DB] focus:outline-none"
+                                  value={qtyDrafts[item.productId] ?? String(item.quantity)}
+                                  onChange={(e) => handleQtyDraftChange(item.productId, e.target.value)}
+                                  onBlur={() => commitQtyDraft(item.productId)}
+                                  className="w-14 py-1 text-center text-xs font-mono tabular-nums border-x border-[#D1D5DB] focus:outline-none"
                                 />
                                 <button
                                   type="button"
@@ -543,7 +617,10 @@ export function BillingView({
                       max={discountType === 'percent' ? 100 : LIMITS.priceMax}
                       step="0.01"
                       value={discountValue}
-                      onChange={(e) => setDiscountValue(Number(e.target.value))}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setDiscountValue(Number.isFinite(val) ? Math.max(0, val) : 0);
+                      }}
                       className="w-full min-w-0 px-2.5 py-1.5 text-xs font-mono tabular-nums border border-[#D1D5DB] rounded-l-md"
                     />
                     <button
@@ -568,7 +645,10 @@ export function BillingView({
                     max={100}
                     step="0.1"
                     value={taxRate}
-                    onChange={(e) => setTaxRate(Number(e.target.value))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setTaxRate(Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : 0);
+                    }}
                     className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-[#D1D5DB] rounded-md"
                   />
                 </div>
