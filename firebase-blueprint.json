@@ -1,0 +1,487 @@
+{
+  "entities": {
+    "Store": {
+      "title": "Store",
+      "description": "Store profile and inventory alert preferences owned by a signed-in manager.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the grocery store location."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the store owner."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "CAD", "AUD", "INR"],
+          "description": "Currency code for unit costs and retail pricing."
+        },
+        "soundAlerts": {
+          "type": "boolean",
+          "description": "Whether audio cues play on barcode scans and stock alerts."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Tracks whether the user has loaded the sample grocery stock."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the store record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the store record was last updated."
+        }
+      },
+      "required": ["name", "ownerId", "currency", "soundAlerts", "seeded", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "A grocery SKU tracked in store inventory with barcode and reorder thresholds.",
+      "type": "object",
+      "properties": {
+        "barcode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9\\-_]+$",
+          "description": "EAN-13, UPC-A, Code-128, or internal SKU barcode."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Product name shown in inventory and scanner lookup."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Produce",
+            "Dairy & Eggs",
+            "Bakery",
+            "Meat & Seafood",
+            "Pantry",
+            "Beverages",
+            "Frozen",
+            "Snacks",
+            "Household"
+          ],
+          "description": "Grocery department category."
+        },
+        "aisle": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Store aisle or cooler location."
+        },
+        "supplier": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Primary distributor or vendor name."
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["unit", "bottle", "box", "bag", "lb", "kg", "carton", "pack", "can", "jar", "loaf"],
+          "description": "Unit of measure for stock counts."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Current on-hand quantity (0 to 1,000,000)."
+        },
+        "minThreshold": {
+          "type": "number",
+          "description": "Reorder alert trigger quantity."
+        },
+        "targetPar": {
+          "type": "number",
+          "description": "Ideal fully-stocked quantity."
+        },
+        "unitCost": {
+          "type": "number",
+          "description": "Wholesale cost per unit."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Retail selling price per unit."
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional YYYY-MM-DD expiration date for perishable stock."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional handling or restock notes."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "barcode",
+        "name",
+        "category",
+        "aisle",
+        "supplier",
+        "unit",
+        "quantity",
+        "minThreshold",
+        "targetPar",
+        "unitCost",
+        "unitPrice",
+        "expiryDate",
+        "notes",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable stock adjustment or barcode scan audit entry.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the affected product document."
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Snapshot of product name at time of event."
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9\\-_]+$",
+          "description": "Barcode scanned or adjusted."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["restock", "sale", "scan_in", "scan_out", "adjustment", "shrinkage", "initial"],
+          "description": "Reason classification for the inventory change."
+        },
+        "delta": {
+          "type": "number",
+          "description": "Signed quantity change applied."
+        },
+        "previousQty": {
+          "type": "number",
+          "description": "On-hand quantity before the change."
+        },
+        "newQty": {
+          "type": "number",
+          "description": "On-hand quantity after the change."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional note about the scan or adjustment."
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who recorded the change."
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name snapshot of the actor."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the movement."
+        }
+      },
+      "required": [
+        "productId",
+        "productName",
+        "barcode",
+        "type",
+        "delta",
+        "previousQty",
+        "newQty",
+        "note",
+        "actorUid",
+        "actorName",
+        "ownerId",
+        "createdAt"
+      ]
+    },
+    "StockAlert": {
+      "title": "StockAlert",
+      "description": "Real-time low-stock or out-of-stock alert linked to a product.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the product triggering the alert."
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Product name snapshot."
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9\\-_]+$",
+          "description": "Barcode of the product."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Produce",
+            "Dairy & Eggs",
+            "Bakery",
+            "Meat & Seafood",
+            "Pantry",
+            "Beverages",
+            "Frozen",
+            "Snacks",
+            "Household"
+          ],
+          "description": "Grocery department category."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["critical", "warning"],
+          "description": "Alert severity level."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["out_of_stock", "low_stock"],
+          "description": "Specific stock trigger reason."
+        },
+        "currentQty": {
+          "type": "number",
+          "description": "Current quantity when alert was evaluated."
+        },
+        "threshold": {
+          "type": "number",
+          "description": "Configured reorder threshold."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"],
+          "description": "Alert lifecycle status."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when alert was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when alert was last updated."
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Nullable server timestamp when alert was resolved."
+        }
+      },
+      "required": [
+        "productId",
+        "productName",
+        "barcode",
+        "category",
+        "severity",
+        "reason",
+        "currentQty",
+        "threshold",
+        "status",
+        "ownerId",
+        "createdAt",
+        "updatedAt",
+        "resolvedAt"
+      ]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Immutable customer invoice recording billed line items, totals, payment method, and linked stock deduction.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9\\-]+$",
+          "description": "Unique readable invoice code."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Customer display name (defaults to Walk-in Customer)."
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Optional customer phone number scoped to the store owner."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "card", "upi", "credit"],
+          "description": "Payment tender type."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of billed grocery line items (1 to 50 items)."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Sum of line item totals before discount and tax."
+        },
+        "discountType": {
+          "type": "string",
+          "enum": ["percent", "flat"],
+          "description": "Discount calculation mode."
+        },
+        "discountValue": {
+          "type": "number",
+          "description": "Raw discount percentage or flat amount entered."
+        },
+        "discountAmount": {
+          "type": "number",
+          "description": "Calculated monetary discount applied."
+        },
+        "taxRate": {
+          "type": "number",
+          "description": "Applied tax percentage (0 to 100)."
+        },
+        "taxAmount": {
+          "type": "number",
+          "description": "Calculated tax amount."
+        },
+        "total": {
+          "type": "number",
+          "description": "Final invoice grand total."
+        },
+        "amountPaid": {
+          "type": "number",
+          "description": "Amount tendered by customer."
+        },
+        "changeDue": {
+          "type": "number",
+          "description": "Change returned to customer."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional invoice note."
+        },
+        "cashierUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who completed the bill."
+        },
+        "cashierName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name snapshot of the cashier."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when invoice was completed."
+        }
+      },
+      "required": [
+        "invoiceNumber",
+        "customerName",
+        "customerPhone",
+        "paymentMethod",
+        "items",
+        "subtotal",
+        "discountType",
+        "discountValue",
+        "discountAmount",
+        "taxRate",
+        "taxAmount",
+        "total",
+        "amountPaid",
+        "changeDue",
+        "note",
+        "cashierUid",
+        "cashierName",
+        "ownerId",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Store settings and metadata scoped to the authenticated owner UID."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Inventory product documents belonging to the store."
+    },
+    "/stores/{storeId}/movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Immutable stock adjustment and sales audit log."
+    },
+    "/stores/{storeId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/StockAlert" },
+      "description": "Real-time low-stock and out-of-stock alert documents keyed by productId."
+    },
+    "/stores/{storeId}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/Bill" },
+      "description": "Immutable customer billing invoices scoped to the store owner."
+    }
+  }
+}

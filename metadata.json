@@ -1,0 +1,6 @@
+{
+  "name": "Shelfmark",
+  "description": "Grocery store inventory tracker with billing, invoicing, and real-time stock alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
