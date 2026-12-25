@@ -93,8 +93,8 @@ export function OverviewView({
           Your store inventory is empty
         </h2>
         <p className="text-sm text-[#4B5563] max-w-md mx-auto mb-8 leading-relaxed">
-          Register your first grocery SKU with its price and reorder threshold, or load 10
-          sample grocery items to test customer billing and live stock alerts right away.
+          Register your first grocery item with its price and reorder threshold, or load 100
+          grocery items measured in grams (g) and kilograms (kg) priced in rupees.
         </p>
         {actionError && (
           <div role="alert" className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5 max-w-md mx-auto mb-5">
@@ -118,7 +118,7 @@ export function OverviewView({
               className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#111827] border border-[#D1D5DB] hover:bg-[#F9FAFB] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap"
             >
               <Database className="w-4 h-4" />
-              {seeding ? 'Loading sample stock...' : 'Load Sample Grocery Stock'}
+              {seeding ? 'Loading 100 items...' : 'Load 100 Grocery Items'}
             </button>
           )}
         </div>

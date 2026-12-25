@@ -12,12 +12,13 @@ export type ProductCategory =
   | 'Household';
 
 export type ProductUnit =
+  | 'g'
+  | 'kg'
   | 'unit'
   | 'bottle'
   | 'box'
   | 'bag'
   | 'lb'
-  | 'kg'
   | 'carton'
   | 'pack'
   | 'can'

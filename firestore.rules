@@ -47,12 +47,13 @@ service cloud.firestore {
 
     function isValidUnit(unit) {
       return unit in [
+        'g',
+        'kg',
         'unit',
         'bottle',
         'box',
         'bag',
         'lb',
-        'kg',
         'carton',
         'pack',
         'can',

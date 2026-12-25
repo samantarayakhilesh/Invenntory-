@@ -135,8 +135,30 @@ function ShelfmarkWorkspace() {
 
     void ensureStoreExists(uid, user?.displayName ?? null)
       .then((storeConfig) => {
-        if (!cancelled) {
-          setStore(storeConfig);
+        if (cancelled) return;
+        setStore(storeConfig);
+        const migratedKey = `shelfmark_inr_default_${uid}`;
+        let alreadyMigrated = false;
+        try {
+          alreadyMigrated = window.localStorage.getItem(migratedKey) === '1';
+        } catch {
+          alreadyMigrated = false;
+        }
+        if (storeConfig.currency === 'USD' && !alreadyMigrated) {
+          void updateStoreSettings(uid, { currency: 'INR' })
+            .then(() => {
+              if (!cancelled) {
+                setStore((prev) => (prev ? { ...prev, currency: 'INR' } : prev));
+              }
+              try {
+                window.localStorage.setItem(migratedKey, '1');
+              } catch {
+                // Ignore storage quota errors
+              }
+            })
+            .catch(() => {
+              // Keep current store currency if update fails
+            });
         }
       })
       .catch((err) => {
@@ -154,7 +176,7 @@ function ShelfmarkWorkspace() {
       query(
         collection(db, productsPath),
         where('ownerId', '==', uid),
-        limit(200),
+        limit(250),
       ),
       (snapshot) => {
         const list: Product[] = snapshot.docs.map((d) => ({
@@ -178,7 +200,7 @@ function ShelfmarkWorkspace() {
       query(
         collection(db, alertsPath),
         where('ownerId', '==', uid),
-        limit(120),
+        limit(250),
       ),
       (snapshot) => {
         const list: StockAlert[] = snapshot.docs.map((d) => ({
@@ -227,7 +249,7 @@ function ShelfmarkWorkspace() {
       query(
         collection(db, movementsPath),
         where('ownerId', '==', uid),
-        limit(100),
+        limit(250),
       ),
       (snapshot) => {
         const list: StockMovement[] = snapshot.docs
@@ -405,18 +427,21 @@ function ShelfmarkWorkspace() {
     setSeeding(true);
     try {
       const actorName = user.displayName || user.email || 'Store Manager';
-      await seedSampleGroceryInventory(uid, uid, actorName);
+      const addedCount = await seedSampleGroceryInventory(uid, uid, actorName, products);
       setStore((prev) => (prev ? { ...prev, seeded: true } : prev));
       pushToast({
         tone: 'info',
-        title: 'Sample grocery stock loaded',
-        detail: '10 items added with prices and active stock alerts.',
+        title: addedCount > 0 ? `${addedCount} grocery items added` : 'Inventory already stocked',
+        detail:
+          addedCount > 0
+            ? 'Items loaded in grams (g) and kilograms (kg) with ₹ pricing.'
+            : 'Your catalog already contains all 100 items.',
       });
     } catch (err) {
       pushToast({
         tone: 'critical',
-        title: 'Could not load sample stock',
-        detail: err instanceof Error ? err.message : 'Unable to load sample grocery items.',
+        title: 'Could not load grocery items',
+        detail: err instanceof Error ? err.message : 'Unable to load grocery catalog.',
       });
     } finally {
       setSeeding(false);
@@ -667,9 +692,9 @@ function ShelfmarkWorkspace() {
               products={products}
               bills={bills}
               openAlerts={openAlerts}
-              currency={store?.currency ?? 'USD'}
+              currency={store?.currency ?? 'INR'}
               loading={dataLoading}
-              canSeedSample={!(store?.seeded ?? false)}
+              canSeedSample={products.length < 100}
               seeding={seeding}
               onSeedSample={handleSeedSample}
               onAddProduct={() => {
@@ -686,7 +711,7 @@ function ShelfmarkWorkspace() {
             <BillingView
               products={products}
               bills={bills}
-              currency={store?.currency ?? 'USD'}
+              currency={store?.currency ?? 'INR'}
               loading={dataLoading}
               onCompleteBill={handleCompleteBill}
               onViewReceipt={(bill) => setActiveReceipt(bill)}
@@ -701,7 +726,7 @@ function ShelfmarkWorkspace() {
             <IncomeView
               bills={bills}
               products={products}
-              currency={store?.currency ?? 'USD'}
+              currency={store?.currency ?? 'INR'}
               storeName={store?.name ?? 'shelfmark'}
               loading={dataLoading}
               onViewReceipt={(bill) => setActiveReceipt(bill)}
@@ -711,8 +736,11 @@ function ShelfmarkWorkspace() {
           {activeView === 'inventory' && (
             <InventoryView
               products={products}
-              currency={store?.currency ?? 'USD'}
+              currency={store?.currency ?? 'INR'}
               loading={dataLoading}
+              canSeedMore={products.length < 100}
+              seeding={seeding}
+              onSeedSample={handleSeedSample}
               onAddProduct={() => {
                 setEditingProduct(null);
                 setFormOpen(true);
@@ -728,7 +756,7 @@ function ShelfmarkWorkspace() {
             <AlertsView
               products={products}
               alerts={alerts}
-              currency={store?.currency ?? 'USD'}
+              currency={store?.currency ?? 'INR'}
               onInspectProduct={(p) => setInspectedProductId(p.id)}
               onAdjustStock={handleAdjustStock}
               onExportCsv={() => exportReorderCsv(products, store?.name ?? 'shelfmark')}
@@ -811,12 +839,12 @@ function ShelfmarkWorkspace() {
         }}
         onSave={handleSaveProduct}
         editingProduct={editingProduct}
-        currency={store?.currency ?? 'USD'}
+        currency={store?.currency ?? 'INR'}
       />
 
       <ProductDetailDrawer
         product={inspectedProduct}
-        currency={store?.currency ?? 'USD'}
+        currency={store?.currency ?? 'INR'}
         onClose={() => setInspectedProductId(null)}
         onEdit={(p) => {
           setInspectedProductId(null);
@@ -830,7 +858,7 @@ function ShelfmarkWorkspace() {
       <ReceiptModal
         bill={activeReceipt}
         storeName={store?.name ?? 'Shelfmark'}
-        currency={store?.currency ?? 'USD'}
+        currency={store?.currency ?? 'INR'}
         onClose={() => setActiveReceipt(null)}
       />
 

@@ -12,7 +12,7 @@ interface SettingsModalProps {
 
 export function SettingsModal({ open, onClose, store, onSave }: SettingsModalProps) {
   const [name, setName] = useState('');
-  const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const [currency, setCurrency] = useState<CurrencyCode>('INR');
   const [soundAlerts, setSoundAlerts] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

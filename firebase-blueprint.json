@@ -88,7 +88,7 @@
         },
         "unit": {
           "type": "string",
-          "enum": ["unit", "bottle", "box", "bag", "lb", "kg", "carton", "pack", "can", "jar", "loaf"],
+          "enum": ["g", "kg", "unit", "bottle", "box", "bag", "lb", "carton", "pack", "can", "jar", "loaf"],
           "description": "Unit of measure for stock counts."
         },
         "quantity": {

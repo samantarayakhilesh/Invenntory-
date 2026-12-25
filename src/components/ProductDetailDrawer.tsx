@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, Pencil, Trash2, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import type { CurrencyCode, MovementType, Product } from '../lib/types';
-import { formatCurrency, getDaysUntilExpiry, getStockHealth, LIMITS } from '../lib/validation';
+import { formatCurrency, formatWeightEquivalent, getDaysUntilExpiry, getStockHealth, LIMITS } from '../lib/validation';
 
 interface ProductDetailDrawerProps {
   product: Product | null;
@@ -27,11 +27,11 @@ export function ProductDetailDrawer({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setQtyInput(1);
+    setQtyInput(product?.unit === 'g' ? 100 : 1);
     setNote('');
     setConfirmDelete(false);
     setError(null);
-  }, [product?.id]);
+  }, [product?.id, product?.unit]);
 
   if (!product) return null;
 
@@ -103,6 +103,11 @@ export function ProductDetailDrawer({
                   {product.quantity}{' '}
                   <span className="text-sm font-sans font-normal text-[#6B7280]">{product.unit}</span>
                 </p>
+                {formatWeightEquivalent(product.quantity, product.unit) && (
+                  <p className="text-xs font-mono text-[#6B7280]">
+                    ≈ {formatWeightEquivalent(product.quantity, product.unit)}
+                  </p>
+                )}
               </div>
               <div className="text-right">
                 <p

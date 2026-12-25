@@ -9,7 +9,7 @@ import type {
   PaymentMethod,
   Product,
 } from '../lib/types';
-import { formatCurrency, formatRelativeTime, getLocalDateKey, LIMITS, PAYMENT_LABELS } from '../lib/validation';
+import { formatCurrency, formatRelativeTime, formatWeightEquivalent, getLocalDateKey, LIMITS, PAYMENT_LABELS } from '../lib/validation';
 
 interface BillingViewProps {
   products: Product[];
@@ -113,9 +113,10 @@ export function BillingView({
     }
 
     setItems((prev) => {
+      const step = product.unit === 'g' ? Math.min(100, product.quantity) : Math.min(1, product.quantity);
       const existing = prev.find((i) => i.productId === product.id);
       if (existing) {
-        const nextQty = existing.quantity + 1;
+        const nextQty = round2(existing.quantity + step);
         if (nextQty > product.quantity) {
           setError(`Only ${product.quantity} ${product.unit} of ${product.name} available in stock.`);
           return prev;
@@ -136,9 +137,9 @@ export function BillingView({
           productId: product.id,
           productName: product.name,
           unit: product.unit,
-          quantity: 1,
+          quantity: step,
           unitPrice: product.unitPrice,
-          lineTotal: round2(product.unitPrice),
+          lineTotal: round2(step * product.unitPrice),
         },
       ];
     });
@@ -453,8 +454,9 @@ export function BillingView({
                             {inCartQty > 0 ? ` · ${inCartQty} added` : ''}
                           </p>
                         </div>
-                        <span className="text-xs font-mono font-semibold tabular-nums text-[#111827] shrink-0">
+                        <span className="text-xs font-mono font-semibold tabular-nums text-[#111827] shrink-0 text-right">
                           {formatCurrency(p.unitPrice, currency)}
+                          <span className="block text-[10px] font-normal text-[#9CA3AF]">/{p.unit}</span>
                         </span>
                       </button>
                     );
@@ -510,12 +512,15 @@ export function BillingView({
                     <tbody className="divide-y divide-[#F3F4F6] text-sm">
                       {items.map((item) => {
                         const prod = productById.get(item.productId);
+                        const stepQty = item.unit === 'g' ? 100 : 1;
+                        const weightHint = formatWeightEquivalent(item.quantity, item.unit);
                         return (
                           <tr key={item.productId}>
                             <td className="py-3 px-4 max-w-[240px]">
                               <p className="font-medium text-[#111827] truncate">{item.productName}</p>
                               <p className="text-xs text-[#6B7280] font-mono tabular-nums">
                                 {prod ? `${prod.quantity} ${item.unit} available` : item.unit}
+                                {weightHint ? ` · ${item.quantity} ${item.unit} ≈ ${weightHint}` : ''}
                               </p>
                             </td>
                             <td className="py-3 px-3 text-right">
@@ -523,7 +528,7 @@ export function BillingView({
                                 type="number"
                                 min={0}
                                 max={LIMITS.priceMax}
-                                step="0.01"
+                                step="any"
                                 aria-label={`Unit price for ${item.productName}`}
                                 value={item.unitPrice}
                                 onChange={(e) => updateLinePrice(item.productId, Number(e.target.value))}
@@ -534,7 +539,7 @@ export function BillingView({
                               <div className="inline-flex items-center border border-[#D1D5DB] rounded-md overflow-hidden bg-white">
                                 <button
                                   type="button"
-                                  onClick={() => updateLineQty(item.productId, item.quantity - 1)}
+                                  onClick={() => updateLineQty(item.productId, item.quantity - stepQty)}
                                   aria-label={`Decrease quantity for ${item.productName}`}
                                   className="p-1.5 text-[#374151] hover:bg-[#F3F4F6]"
                                 >
@@ -549,11 +554,11 @@ export function BillingView({
                                   value={qtyDrafts[item.productId] ?? String(item.quantity)}
                                   onChange={(e) => handleQtyDraftChange(item.productId, e.target.value)}
                                   onBlur={() => commitQtyDraft(item.productId)}
-                                  className="w-14 py-1 text-center text-xs font-mono tabular-nums border-x border-[#D1D5DB] focus:outline-none"
+                                  className="w-16 py-1 text-center text-xs font-mono tabular-nums border-x border-[#D1D5DB] focus:outline-none"
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => updateLineQty(item.productId, item.quantity + 1)}
+                                  onClick={() => updateLineQty(item.productId, item.quantity + stepQty)}
                                   aria-label={`Increase quantity for ${item.productName}`}
                                   className="p-1.5 text-[#14532D] hover:bg-[#ECFDF3]"
                                 >

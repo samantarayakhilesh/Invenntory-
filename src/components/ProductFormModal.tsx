@@ -6,6 +6,7 @@ import {
   LIMITS,
   PRODUCT_CATEGORIES,
   PRODUCT_UNITS,
+  UNIT_LABELS,
   validateProductInput,
 } from '../lib/validation';
 
@@ -30,7 +31,7 @@ export function ProductFormModal({
     category: 'Pantry',
     aisle: '',
     supplier: '',
-    unit: 'unit',
+    unit: 'kg',
     quantity: 0,
     minThreshold: 5,
     targetPar: 20,
@@ -68,7 +69,7 @@ export function ProductFormModal({
         category: 'Produce',
         aisle: '',
         supplier: '',
-        unit: 'unit',
+        unit: 'kg',
         quantity: 0,
         minThreshold: 6,
         targetPar: 24,
@@ -187,7 +188,7 @@ export function ProductFormModal({
               >
                 {PRODUCT_UNITS.map((unit) => (
                   <option key={unit} value={unit}>
-                    {unit}
+                    {UNIT_LABELS[unit]}
                   </option>
                 ))}
               </select>
@@ -280,14 +281,14 @@ export function ProductFormModal({
           <div className="pt-4 border-t border-[#E5E7EB] grid sm:grid-cols-3 gap-4">
             <div>
               <label htmlFor="pf-cost" className="block text-xs font-medium text-[#374151] mb-1.5">
-                Unit cost ({currency})
+                Cost / {form.unit} ({currency})
               </label>
               <input
                 id="pf-cost"
                 type="number"
                 min={0}
                 max={LIMITS.priceMax}
-                step="0.01"
+                step="any"
                 value={form.unitCost}
                 onChange={(e) => setForm((f) => ({ ...f, unitCost: Number(e.target.value) }))}
                 className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#D1D5DB] rounded-md focus:border-[#14532D] bg-white"
@@ -296,14 +297,14 @@ export function ProductFormModal({
 
             <div>
               <label htmlFor="pf-price" className="block text-xs font-medium text-[#374151] mb-1.5">
-                Retail price ({currency}){marginPct !== null ? ` · ${marginPct}% margin` : ''}
+                Price / {form.unit} ({currency}){marginPct !== null ? ` · ${marginPct}% margin` : ''}
               </label>
               <input
                 id="pf-price"
                 type="number"
                 min={0}
                 max={LIMITS.priceMax}
-                step="0.01"
+                step="any"
                 value={form.unitPrice}
                 onChange={(e) => setForm((f) => ({ ...f, unitPrice: Number(e.target.value) }))}
                 className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#D1D5DB] rounded-md focus:border-[#14532D] bg-white"

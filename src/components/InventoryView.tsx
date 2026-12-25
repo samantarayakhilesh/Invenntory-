@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Search, Plus, Minus, Download, ReceiptText } from 'lucide-react';
+import { Search, Plus, Minus, Download, ReceiptText, Database } from 'lucide-react';
 import type { CurrencyCode, MovementType, Product } from '../lib/types';
 import {
   formatCurrency,
+  formatWeightEquivalent,
   getStockHealth,
   PRODUCT_CATEGORIES,
 } from '../lib/validation';
@@ -11,6 +12,9 @@ interface InventoryViewProps {
   products: Product[];
   currency: CurrencyCode;
   loading: boolean;
+  canSeedMore: boolean;
+  seeding: boolean;
+  onSeedSample: () => Promise<void>;
   onAddProduct: () => void;
   onOpenBilling: () => void;
   onInspectProduct: (product: Product) => void;
@@ -25,6 +29,9 @@ export function InventoryView({
   products,
   currency,
   loading,
+  canSeedMore,
+  seeding,
+  onSeedSample,
   onAddProduct,
   onOpenBilling,
   onInspectProduct,
@@ -72,12 +79,23 @@ export function InventoryView({
         product,
         delta,
         delta > 0 ? 'restock' : 'sale',
-        delta > 0 ? 'Quick +1 from inventory table' : 'Quick -1 from inventory table',
+        delta > 0
+          ? `Quick +${delta} ${product.unit} from inventory table`
+          : `Quick ${delta} ${product.unit} from inventory table`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to adjust stock.');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleSeed = async () => {
+    setError(null);
+    try {
+      await onSeedSample();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load grocery items.');
     }
   };
 
@@ -136,6 +154,22 @@ export function InventoryView({
             <Download className="w-3.5 h-3.5" />
             Reorder CSV
           </button>
+
+          {canSeedMore && (
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={() => void handleSeed()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#14532D] border border-[#BBF7D0] bg-[#ECFDF3] hover:bg-[#DCFCE7] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Database className="w-3.5 h-3.5" />
+              {seeding
+                ? 'Loading...'
+                : products.length === 0
+                  ? 'Load 100 Items'
+                  : 'Fill to 100 Items'}
+            </button>
+          )}
 
           <button
             type="button"
@@ -231,6 +265,8 @@ export function InventoryView({
                 {filtered.map((product) => {
                   const health = getStockHealth(product);
                   const isBusy = busyId === product.id;
+                  const stepQty = product.unit === 'g' ? 100 : 1;
+                  const weightHint = formatWeightEquivalent(product.quantity, product.unit);
 
                   return (
                     <tr
@@ -268,12 +304,16 @@ export function InventoryView({
                       <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                         <span className="font-semibold text-[#111827]">{product.quantity}</span>{' '}
                         <span className="text-xs text-[#6B7280]">{product.unit}</span>
+                        {weightHint && (
+                          <span className="block text-[10px] text-[#9CA3AF]">≈ {weightHint}</span>
+                        )}
                       </td>
                       <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-[#6B7280] whitespace-nowrap">
                         {product.minThreshold} / {product.targetPar}
                       </td>
                       <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-[#374151] whitespace-nowrap">
                         {formatCurrency(product.unitPrice, currency)}
+                        <span className="text-[10px] text-[#9CA3AF]">/{product.unit}</span>
                       </td>
                       <td
                         className="py-3 px-4 text-right whitespace-nowrap"
@@ -283,8 +323,9 @@ export function InventoryView({
                           <button
                             type="button"
                             disabled={isBusy || product.quantity <= 0}
-                            onClick={() => void handleQuickAdjust(product, -1)}
-                            aria-label={`Decrease ${product.name} stock`}
+                            onClick={() => void handleQuickAdjust(product, -stepQty)}
+                            title={`Decrease by ${stepQty} ${product.unit}`}
+                            aria-label={`Decrease ${product.name} stock by ${stepQty} ${product.unit}`}
                             className="p-1.5 text-[#374151] hover:bg-[#F3F4F6] disabled:opacity-40 transition-colors"
                           >
                             <Minus className="w-3.5 h-3.5" />
@@ -292,8 +333,9 @@ export function InventoryView({
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => void handleQuickAdjust(product, 1)}
-                            aria-label={`Increase ${product.name} stock`}
+                            onClick={() => void handleQuickAdjust(product, stepQty)}
+                            title={`Increase by ${stepQty} ${product.unit}`}
+                            aria-label={`Increase ${product.name} stock by ${stepQty} ${product.unit}`}
                             className="p-1.5 text-[#14532D] border-l border-[#D1D5DB] hover:bg-[#ECFDF3] disabled:opacity-40 transition-colors"
                           >
                             <Plus className="w-3.5 h-3.5" />

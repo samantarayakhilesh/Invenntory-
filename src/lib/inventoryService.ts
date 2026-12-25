@@ -131,7 +131,7 @@ export async function ensureStoreExists(
     const payload = {
       name: defaultName,
       ownerId: storeId,
-      currency: 'USD' as CurrencyCode,
+      currency: 'INR' as CurrencyCode,
       soundAlerts: true,
       seeded: false,
       createdAt: serverTimestamp(),
@@ -425,66 +425,92 @@ export async function seedSampleGroceryInventory(
   storeId: string,
   actorUid: string,
   actorName: string,
-): Promise<void> {
+  existingProducts: Pick<Product, 'barcode' | 'name'>[] = [],
+): Promise<number> {
   const storeRef = doc(db, 'stores', storeId);
   const storeSnap = await getDoc(storeRef);
-  if (storeSnap.exists() && storeSnap.data().seeded === true) {
-    return;
+  const alreadySeeded = storeSnap.exists() && storeSnap.data().seeded === true;
+
+  const existingBarcodes = new Set(existingProducts.map((p) => normalizeInternalCode(p.barcode)));
+  const existingNames = new Set(existingProducts.map((p) => p.name.trim().toLowerCase()));
+  const slotsRemaining = Math.max(0, 100 - existingProducts.length);
+  if (slotsRemaining === 0) {
+    return 0;
   }
 
-  const samples = buildSampleProducts(); // exactly 10 items
-  const batch = writeBatch(db);
+  const samples = buildSampleProducts()
+    .filter(
+      (item) =>
+        !existingBarcodes.has(normalizeInternalCode(item.barcode)) &&
+        !existingNames.has(item.name.trim().toLowerCase()),
+    )
+    .slice(0, slotsRemaining);
 
-  batch.update(storeRef, {
-    seeded: true,
-    updatedAt: serverTimestamp(),
-  });
-
-  for (const item of samples) {
-    const productRef = doc(collection(db, 'stores', storeId, 'products'));
-    batch.set(productRef, {
-      ...item,
-      ownerId: storeId,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    if (item.quantity <= item.minThreshold) {
-      const alertRef = doc(db, 'stores', storeId, 'alerts', productRef.id);
-      batch.set(
-        alertRef,
-        buildAlertPayload(
-          storeId,
-          productRef.id,
-          item.name,
-          item.barcode,
-          item.category,
-          item.quantity,
-          item.minThreshold,
-          true,
-        ),
-      );
-    }
-
-    const movementRef = doc(collection(db, 'stores', storeId, 'movements'));
-    batch.set(movementRef, {
-      productId: productRef.id,
-      productName: item.name,
-      barcode: item.barcode,
-      type: 'initial' as MovementType,
-      delta: item.quantity,
-      previousQty: 0,
-      newQty: item.quantity,
-      note: `Sample stock loaded by ${actorName.slice(0, 40)}`,
-      actorUid,
-      actorName: actorName.trim().slice(0, LIMITS.actorNameMax),
-      ownerId: storeId,
-      createdAt: serverTimestamp(),
-    });
+  if (samples.length === 0) {
+    return 0;
   }
 
+  const CHUNK_SIZE = 25; // max ~76 ops per batch (well below Firestore's 500-op limit)
   try {
-    await batch.commit();
+    for (let i = 0; i < samples.length; i += CHUNK_SIZE) {
+      const chunk = samples.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+
+      if (i === 0 && !alreadySeeded) {
+        batch.update(storeRef, {
+          seeded: true,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      for (const item of chunk) {
+        const productRef = doc(collection(db, 'stores', storeId, 'products'));
+        batch.set(productRef, {
+          ...item,
+          unitCost: clampPrice(item.unitCost),
+          unitPrice: clampPrice(item.unitPrice),
+          ownerId: storeId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        if (item.quantity <= item.minThreshold) {
+          const alertRef = doc(db, 'stores', storeId, 'alerts', productRef.id);
+          batch.set(
+            alertRef,
+            buildAlertPayload(
+              storeId,
+              productRef.id,
+              item.name,
+              item.barcode,
+              item.category,
+              item.quantity,
+              item.minThreshold,
+              true,
+            ),
+          );
+        }
+
+        const movementRef = doc(collection(db, 'stores', storeId, 'movements'));
+        batch.set(movementRef, {
+          productId: productRef.id,
+          productName: item.name,
+          barcode: item.barcode,
+          type: 'initial' as MovementType,
+          delta: item.quantity,
+          previousQty: 0,
+          newQty: item.quantity,
+          note: `Stock catalog loaded by ${actorName.slice(0, 40)}`,
+          actorUid,
+          actorName: actorName.trim().slice(0, LIMITS.actorNameMax),
+          ownerId: storeId,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+    }
+    return samples.length;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `stores/${storeId}`);
   }

@@ -125,7 +125,7 @@ export function AuthGate({ onSignIn, error }: AuthGateProps) {
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-base font-mono font-semibold tabular-nums text-[#111827]">$23.26</p>
+                <p className="text-base font-mono font-semibold tabular-nums text-[#111827]">₹1,840.00</p>
                 <p className="text-xs text-[#15803D]">Stock updated</p>
               </div>
             </div>
